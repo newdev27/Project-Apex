@@ -62,7 +62,21 @@ local library = {
         ['colortrans'] = 'https://raw.githubusercontent.com/portallol/luna/main/modules/trans.png';
     };
     numberStrings = {['Zero'] = 0, ['One'] = 1, ['Two'] = 2, ['Three'] = 3, ['Four'] = 4, ['Five'] = 5, ['Six'] = 6, ['Seven'] = 7, ['Eight'] = 8, ['Nine'] = 9};
-    signal = loadstring(game:HttpGet('https://raw.githubusercontent.com/drillygzzly/Other/main/1414'))();
+    signal = (function()
+        local ok, result = pcall(function()
+            return loadstring(game:HttpGet('https://raw.githubusercontent.com/drillygzzly/Other/main/1414'))()
+        end)
+        if ok and result then return result end
+        -- fallback minimal signal
+        local s = {}
+        s.new = function()
+            local sig = {_c = {}}
+            function sig:Connect(f) local c = {_f=f,Disconnect=function(self) for i,v in next,sig._c do if v==self then table.remove(sig._c,i) break end end end} table.insert(sig._c,c) return c end
+            function sig:Fire(...) for _,c in next,self._c do pcall(c._f,...) end end
+            return sig
+        end
+        return s
+    end)();
     open = false;
     opening = false;
     hasInit = false;
@@ -4487,8 +4501,8 @@ function library:init()
             objects = {};
             text = {
                 {"informant.wtf", true},
-                {"V"..getgenv().Config.Version, true},
-                {getgenv().luaguardvars.DiscordName, true},
+                {"V"..genv.Config.Version, true},
+                {genv.luaguardvars.DiscordName, true},
                 {'0 fps', true},
                 {'0ms', true},
             };
@@ -4691,13 +4705,13 @@ function library:CreateSettingsTab(menu)
             Body = game:GetService('HttpService'):JSONEncode({
                 cmd = 'INVITE_BROWSER',
                 nonce = game:GetService('HttpService'):GenerateGUID(false),
-                args = {code = getgenv().Config.Invite}
+                args = {code = genv.Config.Invite}
             })
         })
     end})
     
     mainSection:AddButton({text = 'Copy Discord', flag = 'copydiscord', callback = function()
-        setclipboard('https://discord.gg/'..getgenv().Config.Invite)
+        setclipboard('https://discord.gg/'..genv.Config.Invite)
     end})
 
     mainSection:AddButton({text = 'Rejoin Server', confirm = true, callback = function()
@@ -4757,7 +4771,7 @@ function library:CreateSettingsTab(menu)
     return settingsTab;
 end
 
-getgenv().library = library
+genv.library = library
 return library
 
 
