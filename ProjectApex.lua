@@ -4499,9 +4499,9 @@ function library:init()
         self.watermark = {
             objects = {};
             text = {
-                {"informant.wtf", true},
-                {"V"..genv.Config.Version, true},
-                {genv.luaguardvars.DiscordName, true},
+                {"Project Apex", true},
+                {"V1.0", true},
+                {"universal", true},
                 {'0 fps', true},
                 {'0ms', true},
             };
@@ -4812,7 +4812,7 @@ do
     titleLbl.TextColor3             = Color3.fromRGB(255, 255, 255)
     titleLbl.Font                   = Enum.Font.GothamBold
     titleLbl.TextSize               = 13
-    titleLbl.Text                   = 'APEX ENGINE'
+    titleLbl.Text                   = 'Project Apex'
     titleLbl.Parent                 = frame
 
     local statusLbl = Instance.new('TextLabel')
@@ -4893,8 +4893,8 @@ end
 -- ============================================================
 -- // INIT
 -- ============================================================
-library.cheatname = 'apexengine'
-library.gamename  = 'brisksurvival'
+library.cheatname = 'projectapex'
+library.gamename  = 'universal'
 
 library:init()
 library:SetTheme(library.themes[1].theme)
@@ -4902,13 +4902,13 @@ library.toggleKey = Enum.KeyCode.RightShift
 
 -- keyIndicator MUST exist before any AddBind call
 library.keyIndicator = library.NewIndicator({
-    title    = 'APEX ENGINE',
+    title    = 'Project Apex',
     enabled  = true,
     position = UDim2.new(0, 15, 0, 300),
 })
 
 local window = library.NewWindow({
-    title    = 'APEX ENGINE',
+    title    = 'Project Apex',
     size     = UDim2.new(0, 525, 0, 650),
     position = UDim2.new(0, 250, 0, 150),
 })
