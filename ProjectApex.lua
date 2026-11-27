@@ -772,7 +772,11 @@ function library:init()
                     return Enum.ContextActionResult.Sink
                 end,
                 false,
-                unpack(Enum.PlayerActions:GetEnumItems())
+                Enum.PlayerActions.CharacterForward,
+                Enum.PlayerActions.CharacterBackward,
+                Enum.PlayerActions.CharacterLeft,
+                Enum.PlayerActions.CharacterRight,
+                Enum.PlayerActions.CharacterJump
             )
         else
             actionservice:UnbindAction('FreezeMovement');
@@ -1259,6 +1263,7 @@ function library:init()
                 Transparency = 0;
                 ZIndex = z+6;
                 Parent = objs.groupBackground;
+                Clip = true;
             })
 
             objs.columnholder2 = utility:Draw('Square', {
@@ -1267,6 +1272,7 @@ function library:init()
                 Transparency = 0;
                 ZIndex = z+6;
                 Parent = objs.groupBackground;
+                Clip = true;
             })
 
 
@@ -4358,37 +4364,63 @@ function library:init()
                 return section;
             end
 
+            tab.scrollOffset1 = tab.scrollOffset1 or 0
+            tab.scrollOffset2 = tab.scrollOffset2 or 0
+
+            utility:Connection(inputservice.InputChanged, function(input)
+                if not library.open then return end
+                if not tab.selected then return end
+                if input.UserInputType ~= Enum.UserInputType.MouseWheel then return end
+                local mousePos = inputservice:GetMouseLocation()
+                local col1 = window.objects.columnholder1
+                local col2 = window.objects.columnholder2
+                local function inBounds(obj)
+                    local p = obj.Object.Position
+                    local s = obj.Object.Size
+                    return mousePos.X >= p.X and mousePos.X <= p.X + s.X and mousePos.Y >= p.Y and mousePos.Y <= p.Y + s.Y
+                end
+                local delta = -input.Position.Z * 30
+                if inBounds(col1) then
+                    tab.scrollOffset1 = math.max(0, tab.scrollOffset1 + delta)
+                    tab:UpdateSections()
+                elseif inBounds(col2) then
+                    tab.scrollOffset2 = math.max(0, tab.scrollOffset2 + delta)
+                    tab:UpdateSections()
+                end
+            end)
+
             function tab:UpdateSections()
                 table.sort(self.sections, function(a,b)
                     return a.order < b.order
                 end)
 
-                local last1,last2;
-                local padding = 15;
-                for _,section in next, self.sections do
+                local padding = 15
+                local y1 = -(tab.scrollOffset1 or 0)
+                local y2 = -(tab.scrollOffset2 or 0)
+                local total1, total2 = 0, 0
 
+                for _,section in next, self.sections do
                     if section.objects.background.Visible ~= (section.enabled and tab.selected) then
                         section.objects.background.Visible = section.enabled and tab.selected
                         section:UpdateOptions();
                     end
-                    
                     if section.enabled then
                         if section.side == 1 then
-                            if last1 then
-                                section.objects.background.Position = last1.objects.background.Position + newUDim2(0,0,0,last1.objects.background.Object.Size.Y + padding);
-                            end
-                            last1 = section;
+                            section.objects.background.Position = newUDim2(0,0,0,y1)
+                            y1 = y1 + section.objects.background.Object.Size.Y + padding
+                            total1 = total1 + section.objects.background.Object.Size.Y + padding
                         elseif section.side == 2 then
-                            if last2 then
-                                section.objects.background.Position = last2.objects.background.Position + newUDim2(0,0,0,last2.objects.background.Object.Size.Y + padding);
-                            end
-                            last2 = section;
+                            section.objects.background.Position = newUDim2(0,0,0,y2)
+                            y2 = y2 + section.objects.background.Object.Size.Y + padding
+                            total2 = total2 + section.objects.background.Object.Size.Y + padding
                         end
                     end
-
                     section:SetText(section.text)
-                    
                 end
+
+                local colH = window.objects.columnholder1.Object.Size.Y
+                tab.scrollOffset1 = math.clamp(tab.scrollOffset1 or 0, 0, math.max(0, total1 - colH))
+                tab.scrollOffset2 = math.clamp(tab.scrollOffset2 or 0, 0, math.max(0, total2 - colH))
             end
 
             function tab:SetText(str)
@@ -4619,7 +4651,6 @@ function library:init()
     self.targetTool = self.targetIndicator:AddValue({key = 'Weapon   :', value = 'nil'})
 
     self:SetTheme(library.theme);
-    self:SetOpen(true);
     self.hasInit = true
 
 end
