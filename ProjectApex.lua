@@ -2,8 +2,10 @@
 
 local startupArgs = ({...})[1] or {}
 
-if getgenv().library ~= nil then
-    getgenv().library:Unload();
+local genv = (getgenv and getgenv()) or _G
+
+if genv.library ~= nil then
+    genv.library:Unload();
 end
 
 if not game:IsLoaded() then
@@ -22,7 +24,7 @@ local setByConfig = false
 local floor, ceil, huge, pi, clamp = math.floor, math.ceil, math.huge, math.pi, math.clamp
 local c3new, fromrgb, fromhsv = Color3.new, Color3.fromRGB, Color3.fromHSV
 local next, newInstance, newUDim2, newVector2 = next, Instance.new, UDim2.new, Vector2.new
-local isexecutorclosure = isexecutorclosure or is_synapse_function or is_sirhurt_closure or iskrnlclosure;
+local isexecutorclosure = (isexecutorclosure or is_synapse_function or is_sirhurt_closure or iskrnlclosure) or function() return false end;
 local executor = (
     syn and 'syn' or
     getexecutorname and getexecutorname() or
@@ -537,7 +539,7 @@ function library:Unload()
         obj:Remove()
     end
     table.clear(self.drawings)
-    getgenv().library = nil
+    genv.library = nil
 end
 
 function library:init()
