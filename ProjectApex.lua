@@ -64,10 +64,9 @@ local library = {
     numberStrings = {['Zero'] = 0, ['One'] = 1, ['Two'] = 2, ['Three'] = 3, ['Four'] = 4, ['Five'] = 5, ['Six'] = 6, ['Seven'] = 7, ['Eight'] = 8, ['Nine'] = 9};
     signal = (function()
         local ok, result = pcall(function()
-            return loadstring(game:HttpGet('https://raw.githubusercontent.com/drillygzzly/Other/main/1414'))()
+            return loadstring(game:HttpGet('https://raw.githubusercontent.com/drillygzzly/Other/main/1'))()
         end)
         if ok and result then return result end
-        -- fallback minimal signal
         local s = {}
         s.new = function()
             local sig = {_c = {}}
@@ -4772,7 +4771,6 @@ function library:CreateSettingsTab(menu)
 end
 
 genv.library = library
-return library
 
 
 -- ============================================================
@@ -5131,3 +5129,4 @@ end, confirm = true })
 -- // OPEN
 -- ============================================================
 library:SetOpen(true)
+return library
