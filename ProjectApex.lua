@@ -4757,3 +4757,361 @@ end
 
 getgenv().library = library
 return library
+
+
+-- ============================================================
+-- // LOADING SCREEN
+-- ============================================================
+do
+    local gs2 = function(s) return game:GetService(s) end
+    local _rs  = gs2('RunService')
+    local _ts  = gs2('TweenService')
+
+    local gui = Instance.new('ScreenGui')
+    if syn then syn.protect_gui(gui) end
+    gui.Parent       = gs2('CoreGui')
+    gui.ResetOnSpawn = false
+    gui.DisplayOrder = 999
+
+    local frame = Instance.new('Frame')
+    frame.Size             = UDim2.new(0, 280, 0, 60)
+    frame.Position         = UDim2.new(0.5, -140, 0.5, -30)
+    frame.BackgroundColor3 = Color3.fromRGB(12, 12, 12)
+    frame.BorderSizePixel  = 0
+    frame.Parent           = gui
+
+    local accent = Instance.new('Frame')
+    accent.Size             = UDim2.new(1, 0, 0, 1)
+    accent.BackgroundColor3 = Color3.fromRGB(204, 45, 45)
+    accent.BorderSizePixel  = 0
+    accent.Parent           = frame
+
+    local border = Instance.new('UIStroke')
+    border.Color     = Color3.fromRGB(50, 50, 50)
+    border.Thickness = 1
+    border.Parent    = frame
+
+    local titleLbl = Instance.new('TextLabel')
+    titleLbl.Size                   = UDim2.new(1, 0, 0, 20)
+    titleLbl.Position               = UDim2.new(0, 0, 0, 8)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.TextColor3             = Color3.fromRGB(255, 255, 255)
+    titleLbl.Font                   = Enum.Font.GothamBold
+    titleLbl.TextSize               = 13
+    titleLbl.Text                   = 'APEX ENGINE'
+    titleLbl.Parent                 = frame
+
+    local statusLbl = Instance.new('TextLabel')
+    statusLbl.Size                   = UDim2.new(1, 0, 0, 16)
+    statusLbl.Position               = UDim2.new(0, 0, 0, 30)
+    statusLbl.BackgroundTransparency = 1
+    statusLbl.TextColor3             = Color3.fromRGB(160, 160, 160)
+    statusLbl.Font                   = Enum.Font.Gotham
+    statusLbl.TextSize               = 12
+    statusLbl.Text                   = 'Ui Initializing'
+    statusLbl.Parent                 = frame
+
+    local barBg = Instance.new('Frame')
+    barBg.Size             = UDim2.new(1, -20, 0, 2)
+    barBg.Position         = UDim2.new(0, 10, 1, -8)
+    barBg.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+    barBg.BorderSizePixel  = 0
+    barBg.Parent           = frame
+
+    local barFill = Instance.new('Frame')
+    barFill.Size             = UDim2.new(0, 0, 1, 0)
+    barFill.BackgroundColor3 = Color3.fromRGB(204, 45, 45)
+    barFill.BorderSizePixel  = 0
+    barFill.Parent           = barBg
+
+    local seq = {
+        { text = 'Ui Initializing',       p = 0.00 },
+        { text = 'Ui Initializing .',     p = 0.10 },
+        { text = 'Ui Initializing ..',    p = 0.20 },
+        { text = 'Ui Initializing ...',   p = 0.35 },
+        { text = 'Ui Initializing .',     p = 0.45 },
+        { text = 'Ui Initializing ..',    p = 0.55 },
+        { text = 'Ui Initializing ...',   p = 0.70 },
+        { text = 'Ui Loaded',             p = 1.00 },
+    }
+
+    local function tweenBar(target, dur)
+        local start = barFill.Size.X.Scale
+        local elapsed = 0
+        local c
+        c = _rs.RenderStepped:Connect(function(dt)
+            elapsed += dt
+            local a = math.clamp(elapsed / dur, 0, 1)
+            local e = _ts:GetValue(a, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+            barFill.Size = UDim2.new(start + (target - start) * e, 0, 1, 0)
+            if a >= 1 then c:Disconnect() end
+        end)
+    end
+
+    local _done = false
+    task.spawn(function()
+        for i, step in ipairs(seq) do
+            statusLbl.Text = step.text
+            tweenBar(step.p, 0.18)
+            task.wait(i == #seq and 0.4 or 0.22)
+        end
+        task.wait(0.3)
+        local elapsed = 0
+        local c
+        c = _rs.RenderStepped:Connect(function(dt)
+            elapsed += dt
+            local a = math.clamp(elapsed / 0.3, 0, 1)
+            frame.BackgroundTransparency = a
+            for _, v in ipairs(frame:GetDescendants()) do
+                if v:IsA('TextLabel') then v.TextTransparency = a end
+            end
+            if a >= 1 then
+                c:Disconnect()
+                gui:Destroy()
+                _done = true
+            end
+        end)
+    end)
+
+    repeat task.wait(0.05) until _done
+end
+
+-- ============================================================
+-- // INIT
+-- ============================================================
+library.cheatname = 'apexengine'
+library.gamename  = 'brisksurvival'
+
+library:init()
+library:SetTheme(library.themes[1].theme)
+library.toggleKey = Enum.KeyCode.RightShift
+
+-- keyIndicator MUST exist before any AddBind call
+library.keyIndicator = library.NewIndicator({
+    title    = 'APEX ENGINE',
+    enabled  = true,
+    position = UDim2.new(0, 15, 0, 300),
+})
+
+local window = library.NewWindow({
+    title    = 'APEX ENGINE',
+    size     = UDim2.new(0, 525, 0, 650),
+    position = UDim2.new(0, 250, 0, 150),
+})
+
+-- ============================================================
+-- // COMBAT TAB
+-- ============================================================
+local combatTab = window:AddTab('Combat')
+
+local aimSection = combatTab:AddSection('Aim Assistance', 1)
+aimSection:AddToggle({ flag = 'sa_enabled',    text = 'Silent Aim',     state = false })
+aimSection:AddBind({   flag = 'sa_key',         text = 'SA Hold Key',    bind = 'none', mode = 'hold', noindicator = true })
+aimSection:AddList({   flag = 'sa_part',        text = 'Aim Part',       values = {'Head','Torso','Left Arm','Right Arm','Left Leg','Right Leg'}, selected = 'Head' })
+aimSection:AddSlider({ flag = 'sa_fov',         text = 'FOV',            min = 10,  max = 500,  value = 80,   suffix = 'px' })
+aimSection:AddSlider({ flag = 'sa_maxdist',     text = 'Max Distance',   min = 50,  max = 2000, value = 1000, suffix = 'm'  })
+aimSection:AddSlider({ flag = 'sa_bulletspeed', text = 'Bullet Speed',   min = 100, max = 5000, value = 2000, suffix = 's/s' })
+aimSection:AddSlider({ flag = 'sa_hitchance',   text = 'Hitchance',      min = 1,   max = 100,  value = 100,  suffix = '%'  })
+aimSection:AddSeparator({ text = 'Triggerbot' })
+aimSection:AddToggle({ flag = 'tb_enabled',     text = 'Triggerbot',     state = false })
+aimSection:AddBind({   flag = 'tb_key',         text = 'Triggerbot Key', bind = Enum.KeyCode.CapsLock, mode = 'hold', noindicator = true })
+aimSection:AddSlider({ flag = 'tb_fov',         text = 'Trigger FOV',    min = 1,  max = 60,  value = 15, suffix = 'px' })
+aimSection:AddSlider({ flag = 'tb_delay',       text = 'Reaction Delay', min = 0,  max = 500, value = 50, suffix = 'ms' })
+
+local abSection = combatTab:AddSection('Aimbot', 1)
+abSection:AddToggle({ flag = 'ab_enabled',        text = 'Enabled',        state = false })
+abSection:AddBind({   flag = 'ab_key',             text = 'Aimbot Key',     bind = Enum.KeyCode.E, mode = 'hold', noindicator = true })
+abSection:AddList({   flag = 'ab_part',            text = 'Aim Part',       values = {'Head','Torso','Left Arm','Right Arm','Left Leg','Right Leg'}, selected = 'Head' })
+abSection:AddSlider({ flag = 'ab_fov',             text = 'FOV',            min = 10, max = 500,  value = 80,   suffix = 'px' })
+abSection:AddSlider({ flag = 'ab_maxdist',         text = 'Max Distance',   min = 50, max = 2000, value = 1000, suffix = 'm'  })
+abSection:AddToggle({ flag = 'ab_predict',         text = 'Prediction',     state = true })
+abSection:AddSlider({ flag = 'ab_smooth',          text = 'Smoothness',     min = 1,  max = 50,   value = 10 })
+abSection:AddSeparator({ text = 'Camlock' })
+abSection:AddToggle({ flag = 'ab_camlock',         text = 'Camlock',        state = false })
+abSection:AddBind({   flag = 'ab_camlock_key',     text = 'Camlock Key',    bind = Enum.KeyCode.F, mode = 'hold', noindicator = true })
+abSection:AddSlider({ flag = 'ab_camlock_smooth',  text = 'Camlock Smooth', min = 1,  max = 50,   value = 10 })
+
+local miscCombat = combatTab:AddSection('Misc', 2)
+miscCombat:AddToggle({ flag = 'no_recoil',      text = 'No Recoil',       state = false })
+miscCombat:AddToggle({ flag = 'no_spread',       text = 'No Spread',       state = false })
+miscCombat:AddSeparator({ text = 'Rapid Fire' })
+miscCombat:AddToggle({ flag = 'rapid_fire',      text = 'Rapid Fire',      state = false })
+miscCombat:AddSlider({ flag = 'rapid_fire_mult', text = 'RF Multiplier',   min = 2, max = 10, value = 3 })
+miscCombat:AddSeparator({ text = 'Bullet' })
+miscCombat:AddToggle({ flag = 'always_headshot', text = 'Always Headshot', state = false })
+miscCombat:AddToggle({ flag = 'instant_bullet',  text = 'Instant Bullet',  state = false })
+miscCombat:AddSeparator({ text = 'Tracers' })
+miscCombat:AddToggle({ flag = 'bullet_tracers',  text = 'Bullet Tracers',  state = false })
+miscCombat:AddColor({  flag = 'tracer_col',      text = 'Tracer Color',    color = Color3.fromRGB(255, 80, 80) })
+miscCombat:AddSeparator({ text = 'Spinbot' })
+miscCombat:AddToggle({ flag = 'spinbot',         text = 'Spinbot',         state = false })
+miscCombat:AddSlider({ flag = 'spinbot_speed',   text = 'Spin Speed',      min = 1, max = 50, value = 25 })
+miscCombat:AddList({   flag = 'spinbot_pitch',   text = 'Spin Pitch',      values = {'Normal','Down','Jitter'}, selected = 'Normal' })
+
+local snapSection = combatTab:AddSection('Snapline', 2)
+snapSection:AddToggle({ flag = 'snap_enabled', text = 'Enabled',   state = false })
+snapSection:AddColor({  flag = 'snap_col',     text = 'Color',     color = Color3.fromRGB(255, 200, 0) })
+snapSection:AddList({   flag = 'snap_origin',  text = 'Origin',    values = {'Bottom','Center'}, selected = 'Bottom' })
+snapSection:AddSlider({ flag = 'snap_thick',   text = 'Thickness', min = 1, max = 5, value = 1 })
+
+local tlineSection = combatTab:AddSection('Target Lines', 2)
+tlineSection:AddToggle({ flag = 'tl_enabled', text = 'Enabled',      state = false })
+tlineSection:AddColor({  flag = 'tl_col',     text = 'Color',        color = Color3.fromRGB(255, 50, 50) })
+tlineSection:AddList({   flag = 'tl_part',    text = 'Target Part',  values = {'Head','Torso','Left Arm','Right Arm','Left Leg','Right Leg'}, selected = 'Head' })
+tlineSection:AddList({   flag = 'tl_origin',  text = 'Origin',       values = {'Bottom','Center','Mouse'}, selected = 'Bottom' })
+tlineSection:AddToggle({ flag = 'tl_closest', text = 'Closest Only', state = true })
+tlineSection:AddSlider({ flag = 'tl_maxdist', text = 'Max Distance', min = 50, max = 2000, value = 800, suffix = 'm' })
+
+-- ============================================================
+-- // VISUAL TAB
+-- ============================================================
+local visualTab = window:AddTab('Visual')
+
+local espSection = visualTab:AddSection('ESP', 1)
+espSection:AddToggle({ flag = 'esp_enabled',    text = 'Enabled',      state = false })
+espSection:AddSeparator({ text = 'Box' })
+espSection:AddToggle({ flag = 'esp_box',        text = 'Box',          state = true })
+espSection:AddColor({  flag = 'esp_box_col',    text = 'Box Color',    color = Color3.fromRGB(255, 255, 255) })
+espSection:AddSeparator({ text = 'Name' })
+espSection:AddToggle({ flag = 'esp_name',       text = 'Name',         state = true })
+espSection:AddColor({  flag = 'esp_name_col',   text = 'Name Color',   color = Color3.fromRGB(255, 255, 255) })
+espSection:AddSeparator({ text = 'Health' })
+espSection:AddToggle({ flag = 'esp_health',     text = 'Health Bar',   state = true })
+espSection:AddColor({  flag = 'esp_health_col', text = 'Health Color', color = Color3.fromRGB(80, 255, 120) })
+espSection:AddSeparator({ text = 'Distance' })
+espSection:AddToggle({ flag = 'esp_dist',       text = 'Distance',     state = false })
+espSection:AddSlider({ flag = 'esp_maxdist',    text = 'Max Distance', min = 50, max = 5000, value = 1500, suffix = 'm' })
+espSection:AddSlider({ flag = 'esp_textsize',   text = 'Text Size',    min = 8,  max = 24,   value = 13 })
+
+local tcSection = visualTab:AddSection('Team Check', 1)
+tcSection:AddToggle({ flag = 'tc_enabled', text = 'Team Check', state = true })
+tcSection:AddText({ text = 'Skip clan teammates in all features' })
+
+local espExtra = visualTab:AddSection('Extra', 2)
+espExtra:AddToggle({ flag = 'esp_tracer',        text = 'Tracers',       state = false })
+espExtra:AddColor({  flag = 'esp_tracer_col',    text = 'Tracer Color',  color = Color3.fromRGB(0, 180, 255) })
+espExtra:AddList({   flag = 'esp_tracer_origin', text = 'Tracer Origin', values = {'Bottom','Center','Mouse'}, selected = 'Bottom' })
+espExtra:AddSeparator({ text = 'Highlight' })
+espExtra:AddToggle({ flag = 'esp_chams',         text = 'Highlight',     state = false })
+espExtra:AddColor({  flag = 'esp_fill_col',      text = 'Fill Color',    color = Color3.fromRGB(255, 60, 90) })
+espExtra:AddSlider({ flag = 'esp_fill_opacity',  text = 'Fill Opacity',  min = 0, max = 100, value = 50, suffix = '%' })
+espExtra:AddColor({  flag = 'esp_outline_col',   text = 'Outline Color', color = Color3.fromRGB(255, 255, 255) })
+espExtra:AddSeparator({ text = 'Crosshair' })
+espExtra:AddToggle({ flag = 'crosshair_enabled', text = 'Crosshair',     state = false })
+espExtra:AddColor({  flag = 'crosshair_col',     text = 'CH Color',      color = Color3.fromRGB(255, 255, 255) })
+espExtra:AddSlider({ flag = 'crosshair_gap',     text = 'CH Gap',        min = 1, max = 20, value = 4 })
+espExtra:AddSlider({ flag = 'crosshair_size',    text = 'CH Size',       min = 2, max = 30, value = 8 })
+espExtra:AddSlider({ flag = 'crosshair_thick',   text = 'CH Thickness',  min = 1, max = 5,  value = 1 })
+
+-- ============================================================
+-- // WORLD TAB
+-- ============================================================
+local worldTab = window:AddTab('World')
+
+local wespRes = worldTab:AddSection('Resources', 1)
+wespRes:AddToggle({ flag = 'wesp_harv',         text = 'Harvestables',  state = false })
+wespRes:AddToggle({ flag = 'wesp_ore',          text = 'Ore / Stone',   state = false })
+wespRes:AddSeparator({ text = 'Sleepers' })
+wespRes:AddToggle({ flag = 'wesp_sleepers',     text = 'Sleepers',      state = false })
+wespRes:AddSeparator({ text = 'C4' })
+wespRes:AddToggle({ flag = 'wesp_c4',           text = 'Placed C4',     state = false })
+wespRes:AddToggle({ flag = 'wesp_c4_alert',     text = 'C4 Alert',      state = false })
+wespRes:AddSeparator({ text = 'Rockets' })
+wespRes:AddToggle({ flag = 'wesp_rockets',      text = 'Rockets',       state = false })
+wespRes:AddToggle({ flag = 'wesp_rocket_timer', text = 'Rocket Timer',  state = true })
+wespRes:AddSlider({ flag = 'wesp_maxdist',      text = 'Max Distance',  min = 50, max = 3000, value = 1000, suffix = 'm' })
+
+local wespDep = worldTab:AddSection('Deployables', 2)
+wespDep:AddToggle({ flag = 'wesp_turrets',    text = 'Turrets',       state = false })
+wespDep:AddToggle({ flag = 'wesp_storage',    text = 'Storage Boxes', state = false })
+wespDep:AddToggle({ flag = 'wesp_beds',       text = 'Sleeping Bags', state = false })
+wespDep:AddToggle({ flag = 'wesp_barricades', text = 'Barricades',    state = false })
+wespDep:AddToggle({ flag = 'wesp_other',      text = 'Other',         state = false })
+
+local lightSection = worldTab:AddSection('Lighting', 1)
+lightSection:AddToggle({ flag = 'w_fullbright',  text = 'Full Bright',    state = false })
+lightSection:AddToggle({ flag = 'w_nofog',       text = 'No Fog',         state = false })
+lightSection:AddToggle({ flag = 'w_noshadows',   text = 'No Shadows',     state = false })
+lightSection:AddSeparator({ text = 'Ambient' })
+lightSection:AddToggle({ flag = 'w_ambient',     text = 'Custom Ambient', state = false })
+lightSection:AddColor({  flag = 'w_ambient_col', text = 'Ambient Color',  color = Color3.fromRGB(120, 120, 160) })
+lightSection:AddSlider({ flag = 'w_bright',      text = 'Brightness',     min = 0, max = 10, value = 2 })
+lightSection:AddSeparator({ text = 'Time' })
+lightSection:AddToggle({ flag = 'w_forcetime',   text = 'Force Time',     state = false })
+lightSection:AddSlider({ flag = 'w_time',        text = 'Time of Day',    min = 0, max = 24, value = 14, suffix = 'h' })
+
+local envSection = worldTab:AddSection('Environment', 2)
+envSection:AddToggle({ flag = 'w_notrees',    text = 'No Leaves',       state = false })
+envSection:AddToggle({ flag = 'w_nograss',    text = 'No Grass',        state = false })
+envSection:AddSeparator({ text = 'Bloom' })
+envSection:AddToggle({ flag = 'w_bloom',      text = 'Bloom',           state = false })
+envSection:AddSlider({ flag = 'w_bloom_int',  text = 'Bloom Intensity', min = 0, max = 100, value = 40, suffix = '%' })
+envSection:AddSeparator({ text = 'FOV' })
+envSection:AddToggle({ flag = 'w_fovchanger', text = 'FOV Changer',     state = false })
+envSection:AddSlider({ flag = 'w_customfov',  text = 'Custom FOV',      min = 30, max = 120, value = 70 })
+
+-- ============================================================
+-- // PLAYER TAB
+-- ============================================================
+local playerTab = window:AddTab('Player')
+
+local moveSection = playerTab:AddSection('Movement', 1)
+moveSection:AddToggle({ flag = 'm_omnisprint',       text = 'Omni Sprint',  state = false })
+moveSection:AddSlider({ flag = 'm_omnisprint_bonus', text = 'Sprint Speed', min = 0, max = 30, value = 0 })
+moveSection:AddSeparator({ text = 'Fly' })
+moveSection:AddToggle({ flag = 'm_fly',              text = 'Fly',          state = false })
+moveSection:AddSlider({ flag = 'm_flyspeed',         text = 'Fly Speed',    min = 1, max = 100, value = 20 })
+moveSection:AddSeparator({ text = 'Spectate' })
+moveSection:AddToggle({ flag = 'm_spectate',         text = 'Spectate',     state = false })
+moveSection:AddBox({   flag = 'm_spectate_target',   text = 'Target Name',  input = '' })
+
+local miscPlayer = playerTab:AddSection('Misc', 2)
+miscPlayer:AddToggle({ flag = 'm_freecam',       text = 'Free Cam',    state = false })
+miscPlayer:AddBind({   flag = 'm_freecam_key',   text = 'Free Cam Key',bind = Enum.KeyCode.V, mode = 'toggle' })
+miscPlayer:AddSlider({ flag = 'm_freecam_speed', text = 'Cam Speed',   min = 10, max = 200, value = 50 })
+miscPlayer:AddSeparator({ text = 'No Clip' })
+miscPlayer:AddToggle({ flag = 'm_noclip',        text = 'No Clip',     state = false })
+miscPlayer:AddSeparator({ text = 'X-Ray' })
+miscPlayer:AddToggle({ flag = 'm_xray',          text = 'X-Ray',       state = false })
+miscPlayer:AddSlider({ flag = 'm_xray_trans',    text = 'X-Ray Trans', min = 10, max = 98, value = 85, suffix = '%' })
+miscPlayer:AddSeparator({ text = 'Zoom' })
+miscPlayer:AddToggle({ flag = 'm_zoom',          text = 'Zoom',        state = false })
+miscPlayer:AddBind({   flag = 'm_zoom_key',      text = 'Zoom Key',    bind = Enum.KeyCode.Z, mode = 'hold', noindicator = true })
+miscPlayer:AddSlider({ flag = 'm_zoom_fov',      text = 'Zoom FOV',    min = 5, max = 60, value = 20 })
+
+-- ============================================================
+-- // CONFIG TAB
+-- ============================================================
+local configTab = window:AddTab('Config')
+
+local cfgSection = configTab:AddSection('Configs', 1)
+cfgSection:AddList({   flag = 'cfg_sel',    text = 'Config', values = {'default'}, selected = 'default' })
+cfgSection:AddButton({ flag = 'cfg_save',   text = 'Save',   callback = function() library:SaveConfig(library.flags.cfg_sel) end })
+cfgSection:AddButton({ flag = 'cfg_load',   text = 'Load',   callback = function() library:LoadConfig(library.flags.cfg_sel) end })
+cfgSection:AddButton({ flag = 'cfg_delete', text = 'Delete', callback = function() end, confirm = true })
+
+local ifaceSection = configTab:AddSection('Interface', 2)
+ifaceSection:AddBind({   flag = 'hide_key',     text = 'Hide UI Key', bind = Enum.KeyCode.RightShift, mode = 'toggle', keycallback = function(key)
+    library.toggleKey = key or Enum.KeyCode.RightShift
+end })
+ifaceSection:AddToggle({ flag = 'm_watermark',  text = 'Watermark',   state = true })
+ifaceSection:AddToggle({ flag = 'cfg_autoload', text = 'Auto Load',   state = false })
+ifaceSection:AddSeparator({ text = 'Theme' })
+ifaceSection:AddList({   flag = 'ui_theme',     text = 'Theme',
+    values = {'Default','Informant_V1','Fatality','Gamesense','Twitch'},
+    selected = 'Default',
+    callback = function(val)
+        for _, t in next, library.themes do
+            if t.name == val then library:SetTheme(t.theme); break end
+        end
+    end
+})
+ifaceSection:AddSeparator({})
+ifaceSection:AddButton({ flag = 'cfg_unload', text = 'Unload Script', callback = function()
+    library:Unload()
+end, confirm = true })
+
+-- ============================================================
+-- // OPEN
+-- ============================================================
+library:SetOpen(true)
