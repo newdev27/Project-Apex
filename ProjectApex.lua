@@ -54,9 +54,6 @@ local library = {
     stats = {
         ['fps'] = 0;
         ['ping'] = 0;
-        ['sendkbps'] = 0;
-        ['receivekbps'] = 0;
-        ['startTime'] = 0;
     };
     images = {
         ['gradientp90'] = 'https://raw.githubusercontent.com/portallol/luna/main/modules/gradient90.png';
@@ -4779,7 +4776,6 @@ function library:init()
             library.stats.sendkbps = stats.DataSendKbps
             library.stats.receivekbps = stats.DataReceiveKbps
             library.watermark:Update()
-            library.UpdateMonitor()
         end
     end)
 
@@ -4791,48 +4787,6 @@ function library:init()
     self.targetHealth = self.targetIndicator:AddValue({key = 'Health   :', value = '0'})
     self.targetDistance = self.targetIndicator:AddValue({key = 'Distance :', value = '0m'})
     self.targetTool = self.targetIndicator:AddValue({key = 'Weapon   :', value = 'nil'})
-
-    -- // Monitor: compact stats panel (FPS / Ping / Send / Recv / Runtime)
-    -- that floats directly on top of the keybind list and follows its position.
-    self.stats.startTime = tick()
-    self.monitorIndicator = self.NewIndicator({title = 'Monitor', pos = newUDim2(0,15,0,185), enabled = false});
-    self.monitorIndicator.fpsVal  = self.monitorIndicator:AddValue({key = 'FPS     :', value = '0',       enabled = true})
-    self.monitorIndicator.pingVal = self.monitorIndicator:AddValue({key = 'Ping    :', value = '0ms',     enabled = true})
-    self.monitorIndicator.sendVal = self.monitorIndicator:AddValue({key = 'Send    :', value = '0 KB/s',  enabled = true})
-    self.monitorIndicator.recvVal = self.monitorIndicator:AddValue({key = 'Recv    :', value = '0 KB/s',  enabled = true})
-    self.monitorIndicator.timeVal = self.monitorIndicator:AddValue({key = 'Runtime :', value = '00:00',   enabled = true})
-
-    function self.UpdateMonitor()
-        local mon = self.monitorIndicator
-        if not mon then return end
-
-        mon.fpsVal.value  = tostring(self.stats.fps)
-        mon.pingVal.value = floor(self.stats.ping)..'ms'
-        mon.sendVal.value = floor(self.stats.sendkbps)..' KB/s'
-        mon.recvVal.value = floor(self.stats.receivekbps)..' KB/s'
-
-        local elapsed = tick() - (self.stats.startTime or tick())
-        local h = floor(elapsed / 3600)
-        local m = floor((elapsed % 3600) / 60)
-        local s = floor(elapsed % 60)
-        mon.timeVal.value = (h > 0 and string.format('%d:%02d:%02d', h, m, s) or string.format('%02d:%02d', m, s))
-
-        mon:Update()
-
-        -- Re-anchor directly above the keybind list so it stays glued on top of it.
-        local vp = workspace.CurrentCamera.ViewportSize
-        local ki = self.keyIndicator
-        local kp = ki and ki.position or mon.position
-        local kx = kp.X.Scale * vp.X + kp.X.Offset
-        local ky = kp.Y.Scale * vp.Y + kp.Y.Offset
-        local enabledCount = 0
-        for _, v in next, mon.values do
-            if v.enabled then enabledCount = enabledCount + 1 end
-        end
-        local monH = 16 + enabledCount * 19
-        mon.position = newUDim2(0, kx, 0, ky - monH - 6)
-        mon.objects.background.Position = mon.position
-    end
 
     self:SetTheme(library.theme);
     self.hasInit = true
@@ -4958,12 +4912,6 @@ function library:CreateSettingsTab(menu)
     end})
     mainSection:AddSlider({text = 'Custom X', flag = 'watermark_x', suffix = '%', value = 6.1, min = 0, max = 100, increment = .1});
     mainSection:AddSlider({text = 'Custom Y', flag = 'watermark_y', suffix = '%', value = 1.2, min = 0, max = 100, increment = .1});
-
-    mainSection:AddSeparator({text = 'Monitor'})
-    mainSection:AddToggle({text = 'Enabled', flag = 'monitor_enabled', state = true, callback = function(bool)
-        library.monitorIndicator:SetEnabled(bool);
-    end})
-    library.monitorIndicator:SetEnabled(library.flags.monitor_enabled);
 
     local themeStrings = {};
     for _,v in next, library.themes do
