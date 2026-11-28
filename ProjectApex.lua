@@ -79,6 +79,12 @@ local library = {
     open = false;
     opening = false;
     hasInit = false;
+    -- Batch flag: while true, layout/theme cascades are suppressed during bulk
+    -- window/tab/section construction and flushed once at the end.
+    _batching = false;
+    -- Tracks the currently hovered drawing Object so MouseEnter/MouseLeave only
+    -- fire on hover change instead of scanning every drawing each mouse move.
+    _lastHovered = nil;
     cheatname = startupArgs.cheatname or 'octohook';
     gamename = startupArgs.gamename or 'universal';
     fileext = startupArgs.fileext or '.txt';
@@ -471,6 +477,12 @@ do
 
         library.drawings[drawing.Object] = drawing
 
+        -- _initializing suppresses the per-property drawing:Update() layout cascade
+        -- while the constructor bulk-assigns properties below; a single Update() is
+        -- issued once initialization finishes. This avoids O(n) Update() calls (each
+        -- of which recurses into children) for every property set during creation.
+        local _initializing = true
+
         -- this is really stupid lol
         local proxy = utility:DetectTableChange(
         function(obj,i)
@@ -509,10 +521,12 @@ do
 
                 local _layoutProps = {Size=true,Position=true,Visible=true,Parent=true}
                 local _themeProps = {ThemeColor=true,OutlineThemeColor=true,ThemeColorOffset=true,OutlineThemeColorOffset=true}
-                if _layoutProps[i] then
+                if _layoutProps[i] and not _initializing then
                     drawing:Update()
                 end
-                if _themeProps[i] and lastval ~= v then
+                -- Skip the full theme recolor pass while batch-building; colors are
+                -- applied once via library.UpdateThemeColors() after batching ends.
+                if _themeProps[i] and lastval ~= v and not library._batching then
                     library.UpdateThemeColors()
                 end
 
@@ -548,6 +562,9 @@ do
             proxy[i] = v
         end
 
+        -- Initialization finished: re-enable per-property cascades for future
+        -- mutations and run a single consolidated Update() for this drawing.
+        _initializing = false
         drawing:Update()
         return proxy
     end
@@ -749,15 +766,22 @@ function library:init()
                 end
 
                 local hoverObj = utility:GetHoverObject();
-                for _,v in next, library.drawings do
-                    local hover = hoverObj == v.Object;
-                    if hover and not v.Hover then
-                        v.Hover = true;
-                        v.MouseEnter:Fire(mousePos);
-                    elseif not hover and v.Hover then
-                        v.Hover = false;
-                        v.MouseLeave:Fire(mousePos);
+                -- O(1) hover tracking: only fire MouseLeave on the previously
+                -- hovered drawing and MouseEnter on the newly hovered one when
+                -- the hovered Object actually changes, instead of scanning every
+                -- drawing in library.drawings on each mouse move.
+                if hoverObj ~= library._lastHovered then
+                    local prevData = library._lastHovered and library.drawings[library._lastHovered] or nil
+                    if prevData and prevData.Hover then
+                        prevData.Hover = false
+                        prevData.MouseLeave:Fire(mousePos)
                     end
+                    local newData = hoverObj and library.drawings[hoverObj] or nil
+                    if newData and not newData.Hover then
+                        newData.Hover = true
+                        newData.MouseEnter:Fire(mousePos)
+                    end
+                    library._lastHovered = hoverObj
                 end
 
                 if mb1down then
@@ -1842,6 +1866,10 @@ function library:init()
 
 
         local visValues = {};
+        -- Single RenderStepped connection that drives the open/close fade for every
+        -- descendant at once, instead of one task.spawn + utility:Tween (and thus one
+        -- extra RenderStepped connection) per descendant. Disconnected once complete.
+        local openConnection = nil;
 
         function window:SetOpen(bool)
             if typeof(bool) == 'boolean' then
@@ -1850,25 +1878,66 @@ function library:init()
                 local objs = self.objects.background:GetDescendants()
                 table.insert(objs, self.objects.background)
 
-                task.spawn(function()
-                    if not bool then
-                        task.wait(.1);
-                    end
-                    self.objects.background.Visible = bool;
-                end)
-
+                -- Collect the drawings that should fade (everything not fully opaque).
+                -- Opening restores each one's previously captured transparency; closing
+                -- captures the current transparency and fades toward near-invisible.
+                local targets = {}
                 for _,v in next, objs do
-                    if v.Object.Transparency ~= 0 then
-                        task.spawn(function()
-                            if bool then
-                                utility:Tween(v.Object, 'Transparency', visValues[v] or 1, .1);
-                            else
-                                visValues[v] = v.Object.Transparency;
-                                utility:Tween(v.Object, 'Transparency', .05, .1);
-                            end
-                        end)
+                    local current = v.Object.Transparency
+                    if current ~= 0 then
+                        local target
+                        if bool then
+                            target = visValues[v] or 1
+                        else
+                            visValues[v] = current
+                            target = 0.05
+                        end
+                        table.insert(targets, { obj = v.Object, start = current, target = target })
                     end
                 end
+
+                -- Cancel any in-flight open/close animation before starting a new one.
+                if openConnection then
+                    openConnection:Disconnect()
+                    openConnection = nil
+                end
+
+                if bool then
+                    self.objects.background.Visible = true
+                end
+
+                local duration = 0.1
+                local elapsed = 0
+                local closing = not bool
+
+                if #targets == 0 then
+                    -- Nothing to fade: finish immediately (hide bg if closing).
+                    if closing then
+                        self.objects.background.Visible = false
+                    end
+                    return
+                end
+
+                openConnection = utility:Connection(runservice.RenderStepped, function(dt)
+                    elapsed = elapsed + dt
+                    local t = elapsed / duration
+                    if t >= 1 then t = 1 end
+                    for _,info in next, targets do
+                        pcall(function()
+                            info.obj.Transparency = info.start + (info.target - info.start) * t
+                        end)
+                    end
+                    if t >= 1 then
+                        if openConnection then
+                            openConnection:Disconnect()
+                            openConnection = nil
+                        end
+                        -- Hide the background only after the close animation finishes.
+                        if closing then
+                            self.objects.background.Visible = false
+                        end
+                    end
+                end)
             end
         end
 
@@ -4515,6 +4584,8 @@ function library:init()
         end
 
         function window:UpdateTabs()
+            -- Suppress while batch-building the menu; flushed once at the end.
+            if library._batching then return end
             table.sort(self.tabs, function(a,b)
                 return a.order < b.order
             end)
@@ -4693,13 +4764,17 @@ function library:init()
 
     local lasttick = tick();
     utility:Connection(runservice.RenderStepped, function(step)
+        -- FPS is cheap (just 1/step) and is needed every frame, so keep it here.
         library.stats.fps = floor(1/step)
-        library.stats.ping = stats.Network.ServerStatsItem["Data Ping"]:GetValue()
-        library.stats.sendkbps = stats.DataSendKbps
-        library.stats.receivekbps = stats.DataReceiveKbps
 
+        -- Stats service polling (Data Ping / DataSendKbps / DataReceiveKbps) is
+        -- relatively expensive and only consumed by the watermark, so gate it
+        -- behind the watermark refresh interval instead of polling every frame.
         if (tick()-lasttick)*1000 > library.watermark.refreshrate then
             lasttick = tick()
+            library.stats.ping = stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+            library.stats.sendkbps = stats.DataSendKbps
+            library.stats.receivekbps = stats.DataReceiveKbps
             library.watermark:Update()
         end
     end)
@@ -5001,6 +5076,12 @@ library.keyIndicator = library.NewIndicator({
     position = UDim2.new(0, 15, 0, 300),
 })
 
+-- Begin batch construction of the window/tabs/sections: while batching is on,
+-- per-drawing layout cascades and full theme recolor passes are suppressed, so
+-- AddTab/AddSection/option creation does not reflow the whole menu each time.
+-- Everything is flushed once (below) right before the menu is opened.
+library._batching = true
+
 local window = library.NewWindow({
     title    = 'Project Apex',
     size     = UDim2.new(0, 525, 0, 650),
@@ -5222,5 +5303,26 @@ end, confirm = true })
 -- ============================================================
 -- // OPEN
 -- ============================================================
+-- End batch construction: re-enable layout/theme cascades, apply theme colors
+-- once, and flush the layout passes in order (options -> sections -> tabs) so
+-- the whole menu is laid out a single time before it is shown.
+library._batching = false
+library.UpdateThemeColors()
+for _,window in next, library.windows do
+    for _,tab in next, window.tabs do
+        for _,section in next, tab.sections do
+            section:UpdateOptions()
+        end
+    end
+end
+for _,window in next, library.windows do
+    for _,tab in next, window.tabs do
+        tab:UpdateSections()
+    end
+end
+for _,window in next, library.windows do
+    window:UpdateTabs()
+end
+
 library:SetOpen(true)
 return library
