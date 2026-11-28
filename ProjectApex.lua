@@ -4404,52 +4404,43 @@ function library:init()
             end)
 
             function tab:UpdateSections()
-                table.sort(self.sections, function(a,b)
-                    return a.order < b.order
-                end)
+                table.sort(self.sections, function(a,b) return a.order < b.order end)
 
                 local padding = 15
                 local y1 = -(tab.scrollOffset1 or 0)
                 local y2 = -(tab.scrollOffset2 or 0)
                 local total1, total2 = 0, 0
-
                 local col1H = window.objects.columnholder1.Object.Size.Y
                 local col2H = window.objects.columnholder2.Object.Size.Y
 
                 for _,section in next, self.sections do
+                    local bg = section.objects.background
                     if section.enabled then
-                        local colH = section.side == 1 and col1H or col2H
-                        local yPos = section.side == 1 and y1 or y2
-                        local sH = section.objects.background.Object.Size.Y
-                        -- hide if fully above top or fully below bottom of column
-                        local inView = (yPos + sH > 0) and (yPos < colH)
-                        local shouldShow = inView and tab.selected
-                        if section.objects.background.Visible ~= shouldShow then
-                            section.objects.background.Visible = shouldShow
+                        local side1 = section.side == 1
+                        local y = side1 and y1 or y2
+                        local sH = bg.Object.Size.Y
+                        local colH = side1 and col1H or col2H
+                        local shouldShow = tab.selected and (y + sH > 0) and (y < colH)
+                        bg.Position = newUDim2(0,0,0,y)
+                        if bg.Visible ~= shouldShow then
+                            bg.Visible = shouldShow
                             if shouldShow then section:UpdateOptions() end
                         end
-                    else
-                        if section.objects.background.Visible then
-                            section.objects.background.Visible = false
+                        section:SetText(section.text)
+                        if side1 then
+                            y1 = y1 + sH + padding
+                            total1 = total1 + sH + padding
+                        else
+                            y2 = y2 + sH + padding
+                            total2 = total2 + sH + padding
                         end
+                    elseif bg.Visible then
+                        bg.Visible = false
                     end
-                    if section.enabled then
-                        if section.side == 1 then
-                            section.objects.background.Position = newUDim2(0,0,0,y1)
-                            y1 = y1 + section.objects.background.Object.Size.Y + padding
-                            total1 = total1 + section.objects.background.Object.Size.Y + padding
-                        elseif section.side == 2 then
-                            section.objects.background.Position = newUDim2(0,0,0,y2)
-                            y2 = y2 + section.objects.background.Object.Size.Y + padding
-                            total2 = total2 + section.objects.background.Object.Size.Y + padding
-                        end
-                    end
-                    section:SetText(section.text)
                 end
 
-                local colH = window.objects.columnholder1.Object.Size.Y
-                tab.scrollOffset1 = math.clamp(tab.scrollOffset1 or 0, 0, math.max(0, total1 - colH))
-                tab.scrollOffset2 = math.clamp(tab.scrollOffset2 or 0, 0, math.max(0, total2 - colH))
+                tab.scrollOffset1 = math.clamp(tab.scrollOffset1 or 0, 0, math.max(0, total1 - col1H))
+                tab.scrollOffset2 = math.clamp(tab.scrollOffset2 or 0, 0, math.max(0, total2 - col2H))
             end
 
             function tab:SetText(str)
