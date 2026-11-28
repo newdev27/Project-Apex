@@ -2017,44 +2017,42 @@ function library:init()
                     self.objects.topBorder2.Position = newUDim2(1, 1 + -x, 0, 0)
                 end
 
-                function section:UpdateOptions(clipTop, clipBottom)
-                    table.sort(self.options, function(a,b)
-                        return a.order < b.order
-                    end)
+function section:UpdateOptions(clipTop, clipBottom)
+    if library._batching then return end
+    table.sort(self.options, function(a, b) return a.order < b.order end)
 
-                    clipTop = clipTop or 0
-                    clipBottom = clipBottom or math.huge
+    clipTop = clipTop or 0
+    clipBottom = clipBottom or math.huge
 
-                    local ySize, padding = 15, 0;
-                    local optionHolderTop = 13
-                    for i,option in next, self.options do
-                        if option.enabled then
-                            local optY = ySize - 15
-                            local optH = option.objects.holder.Object.Size.Y
-                            local absOptTop = optionHolderTop + optY
-                            local absOptBottom = absOptTop + optH
-                            local inClipWindow = (absOptBottom > clipTop) and (absOptTop < clipBottom)
+    local ySize, padding = 15, 0
+    local optionHolderTop = 13
+    for _, option in next, self.options do
+        if option.enabled then
+            local optY = (ySize - 15) - clipTop
+            local optH = option.objects.holder.Object.Size.Y
+            local absOptTop = optionHolderTop + (ySize - 15)
+            local absOptBottom = absOptTop + optH
+            local fullyInside = (absOptTop >= clipTop) and (absOptBottom <= clipBottom)
 
-                            if option.objects.holder.Visible ~= inClipWindow then
-                                option.objects.holder.Visible = inClipWindow
-                            end
-                            if inClipWindow then
-                                option.objects.holder.Position = newUDim2(0,0,0,optY);
-                            end
-                            ySize += optH + padding;
-                        else
-                            if option.objects.holder.Visible then
-                                option.objects.holder.Visible = false
-                            end
-                        end
-                    end
+            if option.objects.holder.Visible ~= fullyInside then
+                option.objects.holder.Visible = fullyInside
+            end
+            if fullyInside then
+                option.objects.holder.Position = newUDim2(0, 0, 0, optY)
+            end
+            ySize += optH + padding
+        else
+            if option.objects.holder.Visible then
+                option.objects.holder.Visible = false
+            end
+        end
+    end
 
-                    self.fullHeight = ySize
-                    if clipTop == 0 and clipBottom == math.huge then
-                        self.objects.background.Size = newUDim2(1,0,0,ySize);
-                    end
-
-                end
+    self.fullHeight = ySize
+    if clipTop == 0 and clipBottom == math.huge then
+        self.objects.background.Size = newUDim2(1, 0, 0, ySize)
+    end
+end
 
                 function section:SetEnabled(bool)
                     if typeof(bool) == 'boolean' then
@@ -4424,72 +4422,70 @@ function library:init()
                 end
             end)
 
-            function tab:UpdateSections()
-                table.sort(self.sections, function(a,b) return a.order < b.order end)
+function tab:UpdateSections()
+    if library._batching then return end
+    table.sort(self.sections, function(a, b) return a.order < b.order end)
 
-                local padding = 15
-                local y1 = -(tab.scrollOffset1 or 0)
-                local y2 = -(tab.scrollOffset2 or 0)
-                local total1, total2 = 0, 0
-                local col1H = window.objects.columnholder1.Object.Size.Y
-                local col2H = window.objects.columnholder2.Object.Size.Y
+    local padding = 15
+    local y1 = -(tab.scrollOffset1 or 0)
+    local y2 = -(tab.scrollOffset2 or 0)
+    local total1, total2 = 0, 0
+    local col1H = window.objects.columnholder1.Object.Size.Y
+    local col2H = window.objects.columnholder2.Object.Size.Y
 
-                for _,section in next, self.sections do
-                    local bg = section.objects.background
-                    local sH = section.fullHeight or bg.Object.Size.Y
-                    if section.enabled and tab.selected then
-                        local side1 = section.side == 1
-                        local y = side1 and y1 or y2
-                        local colH = side1 and col1H or col2H
+    for _, section in next, self.sections do
+        local bg = section.objects.background
+        local sH = section.fullHeight or bg.Object.Size.Y
+        if section.enabled and tab.selected then
+            local side1 = section.side == 1
+            local y = side1 and y1 or y2
+            local colH = side1 and col1H or col2H
 
-                        local topClip = math.max(0, -y)
-                        local bottomClip = math.max(0, (y + sH) - colH)
-                        local visibleH = sH - topClip - bottomClip
+            local sectionBottom = y + sH
+            local isVisible = (sectionBottom > 0) and (y < colH)
 
-                        if visibleH > 0 then
-                            local clampedY = math.max(0, y)
-                            bg.Position = newUDim2(0, 0, 0, clampedY)
-                            bg.Size = newUDim2(1, 0, 0, visibleH)
-                            if not bg.Visible then
-                                bg.Visible = true
-                            end
+            if isVisible then
+                local drawY = math.max(0, y)
+                local topCut = math.max(0, -y)
+                local bottomCut = math.max(0, sectionBottom - colH)
+                local visH = math.max(1, sH - topCut - bottomCut)
 
-                            local showHeader = (y >= -6)
-                            if section.objects.textlabel.Visible ~= showHeader then
-                                section.objects.textlabel.Visible = showHeader
-                            end
-                            if section.objects.topBorder1.Visible ~= showHeader then
-                                section.objects.topBorder1.Visible = showHeader
-                            end
-                            if section.objects.topBorder2.Visible ~= showHeader then
-                                section.objects.topBorder2.Visible = showHeader
-                            end
-
-                            section:UpdateOptions(topClip, sH - bottomClip)
-                            section:SetText(section.text)
-                        else
-                            if bg.Visible then
-                                bg.Visible = false
-                            end
-                        end
-
-                        if side1 then
-                            y1 = y1 + sH + padding
-                            total1 = total1 + sH + padding
-                        else
-                            y2 = y2 + sH + padding
-                            total2 = total2 + sH + padding
-                        end
-                    else
-                        if bg.Visible then
-                            bg.Visible = false
-                        end
-                    end
+                bg.Position = newUDim2(0, 0, 0, drawY)
+                bg.Size = newUDim2(1, 0, 0, visH)
+                if not bg.Visible then
+                    bg.Visible = true
                 end
 
-                tab.scrollOffset1 = math.clamp(tab.scrollOffset1 or 0, 0, math.max(0, total1 - col1H))
-                tab.scrollOffset2 = math.clamp(tab.scrollOffset2 or 0, 0, math.max(0, total2 - col2H))
+                local showHeader = (y >= -4)
+                section.objects.textlabel.Visible = showHeader
+                section.objects.topBorder1.Visible = showHeader
+                section.objects.topBorder2.Visible = showHeader
+
+                section:UpdateOptions(topCut, sH - bottomCut)
+                section:SetText(section.text)
+            else
+                if bg.Visible then
+                    bg.Visible = false
+                end
             end
+
+            if side1 then
+                y1 = y1 + sH + padding
+                total1 = total1 + sH + padding
+            else
+                y2 = y2 + sH + padding
+                total2 = total2 + sH + padding
+            end
+        else
+            if bg.Visible then
+                bg.Visible = false
+            end
+        end
+    end
+
+    tab.scrollOffset1 = math.clamp(tab.scrollOffset1 or 0, 0, math.max(0, total1 - col1H))
+    tab.scrollOffset2 = math.clamp(tab.scrollOffset2 or 0, 0, math.max(0, total2 - col2H))
+end
 
             function tab:SetText(str)
                 if typeof(str) == 'string' then
