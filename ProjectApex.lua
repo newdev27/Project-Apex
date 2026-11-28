@@ -323,6 +323,9 @@ do
             local tween = {
                 Completed = library.signal.new();
             };
+            local easingStyle = style or Enum.EasingStyle.Linear
+            local easingDir = direction or Enum.EasingDirection.In
+            local isNumber = typeof(startVal) == 'number'
 
             library.tweens[obj] = library.tweens[obj] or {};
             library.tweens[obj][prop] = tween;
@@ -331,16 +334,11 @@ do
                 a = a + (dt / time);
                 if a >= 1 or obj == nil then
                     tween:Cancel();
+                    return
                 end
-                pcall(function()
-                    local progress = tweenService:GetValue(a, style or Enum.EasingStyle.Linear, direction or Enum.EasingDirection.In)
-                    local newVal
-                    if typeof(startVal) == 'number' then
-                        newVal = utility:Lerp(startVal, val, progress);
-                    else
-                        newVal = startVal:Lerp(val, progress);
-                    end
-                    obj[prop] = newVal;
+                local ok, err = pcall(function()
+                    local progress = tweenService:GetValue(a, easingStyle, easingDir)
+                    obj[prop] = isNumber and utility:Lerp(startVal, val, progress) or startVal:Lerp(val, progress)
                 end)
             end)
 
@@ -379,17 +377,29 @@ do
         return (mousePos.X >= x1 and mousePos.Y >= y1 and mousePos.X <= x2 and mousePos.Y <= y2)
     end
 
+    local _cachedHover = nil
+    local _hoverDirty = true
+
+    function utility:InvalidateHover()
+        _hoverDirty = true
+    end
+
     function utility:GetHoverObject()
-        local objects = {}
+        if not _hoverDirty then return _cachedHover end
+        local best = nil
+        local bestZ = -math.huge
         for i,v in next, library.drawings do
             if v.Object.Visible and v.Class == 'Square' and self:MouseOver(v.Object) then
-                table.insert(objects,v.Object)
+                local z = v.Object.ZIndex
+                if z > bestZ then
+                    bestZ = z
+                    best = v.Object
+                end
             end
         end
-        table.sort(objects,function(a,b)
-            return a.ZIndex > b.ZIndex
-        end)
-        return objects[1]
+        _cachedHover = best
+        _hoverDirty = false
+        return best
     end
 
     function utility:Draw(class, properties)
@@ -497,10 +507,12 @@ do
                     drawing[i] = v
                 end
 
-                if table.find({'Size','Position','Position','Visible','Parent'},i) then
+                local _layoutProps = {Size=true,Position=true,Visible=true,Parent=true}
+                local _themeProps = {ThemeColor=true,OutlineThemeColor=true,ThemeColorOffset=true,OutlineThemeColorOffset=true}
+                if _layoutProps[i] then
                     drawing:Update()
                 end
-                if table.find({'ThemeColor','OutlineThemeColor','ThemeColorOffset','OutlineThemeColorOffset'},i) and lastval ~= v then
+                if _themeProps[i] and lastval ~= v then
                     library.UpdateThemeColors()
                 end
 
@@ -727,10 +739,11 @@ function library:init()
     utility:Connection(inputservice.InputChanged, function(input, gpe)
         if input.UserInputType == Enum.UserInputType.MouseMovement then
             if library.open then
-                mousemove:Fire(inputservice:GetMouseLocation());
+                local mousePos = inputservice:GetMouseLocation()
+                mousemove:Fire(mousePos);
+                utility:InvalidateHover()
 
                 if library.CurrentTooltip ~= nil then
-                    local mousePos = inputservice:GetMouseLocation()
                     tooltipObjects.background.Position = UDim2.new(0,mousePos.X + 15,0,mousePos.Y + 15)
                     tooltipObjects.background.Size = UDim2.new(0,tooltipObjects.text.TextBounds.X + 6 + (library.CurrentTooltip.risky and 60 or 0),0,tooltipObjects.text.TextBounds.Y + 2)
                 end
@@ -740,10 +753,10 @@ function library:init()
                     local hover = hoverObj == v.Object;
                     if hover and not v.Hover then
                         v.Hover = true;
-                        v.MouseEnter:Fire(inputservice:GetMouseLocation());
+                        v.MouseEnter:Fire(mousePos);
                     elseif not hover and v.Hover then
                         v.Hover = false;
-                        v.MouseLeave:Fire(inputservice:GetMouseLocation());
+                        v.MouseLeave:Fire(mousePos);
                     end
                 end
 
@@ -4400,10 +4413,25 @@ function library:init()
                 local y2 = -(tab.scrollOffset2 or 0)
                 local total1, total2 = 0, 0
 
+                local col1H = window.objects.columnholder1.Object.Size.Y
+                local col2H = window.objects.columnholder2.Object.Size.Y
+
                 for _,section in next, self.sections do
-                    if section.objects.background.Visible ~= (section.enabled and tab.selected) then
-                        section.objects.background.Visible = section.enabled and tab.selected
-                        section:UpdateOptions();
+                    if section.enabled then
+                        local colH = section.side == 1 and col1H or col2H
+                        local yPos = section.side == 1 and y1 or y2
+                        local sH = section.objects.background.Object.Size.Y
+                        -- hide if fully above top or fully below bottom of column
+                        local inView = (yPos + sH > 0) and (yPos < colH)
+                        local shouldShow = inView and tab.selected
+                        if section.objects.background.Visible ~= shouldShow then
+                            section.objects.background.Visible = shouldShow
+                            if shouldShow then section:UpdateOptions() end
+                        end
+                    else
+                        if section.objects.background.Visible then
+                            section.objects.background.Visible = false
+                        end
                     end
                     if section.enabled then
                         if section.side == 1 then
