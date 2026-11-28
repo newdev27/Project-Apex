@@ -54,6 +54,9 @@ local library = {
     stats = {
         ['fps'] = 0;
         ['ping'] = 0;
+        ['sendkbps'] = 0;
+        ['receivekbps'] = 0;
+        ['startTime'] = 0;
     };
     images = {
         ['gradientp90'] = 'https://raw.githubusercontent.com/portallol/luna/main/modules/gradient90.png';
@@ -477,12 +480,6 @@ do
 
         library.drawings[drawing.Object] = drawing
 
-        -- _initializing suppresses the per-property drawing:Update() layout cascade
-        -- while the constructor bulk-assigns properties below; a single Update() is
-        -- issued once initialization finishes. This avoids O(n) Update() calls (each
-        -- of which recurses into children) for every property set during creation.
-        local _initializing = true
-
         -- this is really stupid lol
         local proxy = utility:DetectTableChange(
         function(obj,i)
@@ -521,7 +518,7 @@ do
 
                 local _layoutProps = {Size=true,Position=true,Visible=true,Parent=true}
                 local _themeProps = {ThemeColor=true,OutlineThemeColor=true,ThemeColorOffset=true,OutlineThemeColorOffset=true}
-                if _layoutProps[i] and not _initializing then
+                if _layoutProps[i] then
                     drawing:Update()
                 end
                 -- Skip the full theme recolor pass while batch-building; colors are
@@ -562,9 +559,6 @@ do
             proxy[i] = v
         end
 
-        -- Initialization finished: re-enable per-property cascades for future
-        -- mutations and run a single consolidated Update() for this drawing.
-        _initializing = false
         drawing:Update()
         return proxy
     end
@@ -1866,10 +1860,6 @@ function library:init()
 
 
         local visValues = {};
-        -- Single RenderStepped connection that drives the open/close fade for every
-        -- descendant at once, instead of one task.spawn + utility:Tween (and thus one
-        -- extra RenderStepped connection) per descendant. Disconnected once complete.
-        local openConnection = nil;
 
         function window:SetOpen(bool)
             if typeof(bool) == 'boolean' then
@@ -1878,66 +1868,25 @@ function library:init()
                 local objs = self.objects.background:GetDescendants()
                 table.insert(objs, self.objects.background)
 
-                -- Collect the drawings that should fade (everything not fully opaque).
-                -- Opening restores each one's previously captured transparency; closing
-                -- captures the current transparency and fades toward near-invisible.
-                local targets = {}
+                task.spawn(function()
+                    if not bool then
+                        task.wait(.1);
+                    end
+                    self.objects.background.Visible = bool;
+                end)
+
                 for _,v in next, objs do
-                    local current = v.Object.Transparency
-                    if current ~= 0 then
-                        local target
-                        if bool then
-                            target = visValues[v] or 1
-                        else
-                            visValues[v] = current
-                            target = 0.05
-                        end
-                        table.insert(targets, { obj = v.Object, start = current, target = target })
-                    end
-                end
-
-                -- Cancel any in-flight open/close animation before starting a new one.
-                if openConnection then
-                    openConnection:Disconnect()
-                    openConnection = nil
-                end
-
-                if bool then
-                    self.objects.background.Visible = true
-                end
-
-                local duration = 0.1
-                local elapsed = 0
-                local closing = not bool
-
-                if #targets == 0 then
-                    -- Nothing to fade: finish immediately (hide bg if closing).
-                    if closing then
-                        self.objects.background.Visible = false
-                    end
-                    return
-                end
-
-                openConnection = utility:Connection(runservice.RenderStepped, function(dt)
-                    elapsed = elapsed + dt
-                    local t = elapsed / duration
-                    if t >= 1 then t = 1 end
-                    for _,info in next, targets do
-                        pcall(function()
-                            info.obj.Transparency = info.start + (info.target - info.start) * t
+                    if v.Object.Transparency ~= 0 then
+                        task.spawn(function()
+                            if bool then
+                                utility:Tween(v.Object, 'Transparency', visValues[v] or 1, .1);
+                            else
+                                visValues[v] = v.Object.Transparency;
+                                utility:Tween(v.Object, 'Transparency', .05, .1);
+                            end
                         end)
                     end
-                    if t >= 1 then
-                        if openConnection then
-                            openConnection:Disconnect()
-                            openConnection = nil
-                        end
-                        -- Hide the background only after the close animation finishes.
-                        if closing then
-                            self.objects.background.Visible = false
-                        end
-                    end
-                end)
+                end
             end
         end
 
@@ -4776,6 +4725,7 @@ function library:init()
             library.stats.sendkbps = stats.DataSendKbps
             library.stats.receivekbps = stats.DataReceiveKbps
             library.watermark:Update()
+            library.UpdateMonitor()
         end
     end)
 
@@ -4787,6 +4737,48 @@ function library:init()
     self.targetHealth = self.targetIndicator:AddValue({key = 'Health   :', value = '0'})
     self.targetDistance = self.targetIndicator:AddValue({key = 'Distance :', value = '0m'})
     self.targetTool = self.targetIndicator:AddValue({key = 'Weapon   :', value = 'nil'})
+
+    -- // Monitor: compact stats panel (FPS / Ping / Send / Recv / Runtime)
+    -- that floats directly on top of the keybind list and follows its position.
+    self.stats.startTime = tick()
+    self.monitorIndicator = self.NewIndicator({title = 'Monitor', pos = newUDim2(0,15,0,185), enabled = false});
+    self.monitorIndicator.fpsVal  = self.monitorIndicator:AddValue({key = 'FPS     :', value = '0',       enabled = true})
+    self.monitorIndicator.pingVal = self.monitorIndicator:AddValue({key = 'Ping    :', value = '0ms',     enabled = true})
+    self.monitorIndicator.sendVal = self.monitorIndicator:AddValue({key = 'Send    :', value = '0 KB/s',  enabled = true})
+    self.monitorIndicator.recvVal = self.monitorIndicator:AddValue({key = 'Recv    :', value = '0 KB/s',  enabled = true})
+    self.monitorIndicator.timeVal = self.monitorIndicator:AddValue({key = 'Runtime :', value = '00:00',   enabled = true})
+
+    function self.UpdateMonitor()
+        local mon = self.monitorIndicator
+        if not mon then return end
+
+        mon.fpsVal.value  = tostring(self.stats.fps)
+        mon.pingVal.value = floor(self.stats.ping)..'ms'
+        mon.sendVal.value = floor(self.stats.sendkbps)..' KB/s'
+        mon.recvVal.value = floor(self.stats.receivekbps)..' KB/s'
+
+        local elapsed = tick() - (self.stats.startTime or tick())
+        local h = floor(elapsed / 3600)
+        local m = floor((elapsed % 3600) / 60)
+        local s = floor(elapsed % 60)
+        mon.timeVal.value = (h > 0 and string.format('%d:%02d:%02d', h, m, s) or string.format('%02d:%02d', m, s))
+
+        mon:Update()
+
+        -- Re-anchor directly above the keybind list so it stays glued on top of it.
+        local vp = workspace.CurrentCamera.ViewportSize
+        local ki = self.keyIndicator
+        local kp = ki and ki.position or mon.position
+        local kx = kp.X.Scale * vp.X + kp.X.Offset
+        local ky = kp.Y.Scale * vp.Y + kp.Y.Offset
+        local enabledCount = 0
+        for _, v in next, mon.values do
+            if v.enabled then enabledCount = enabledCount + 1 end
+        end
+        local monH = 16 + enabledCount * 19
+        mon.position = newUDim2(0, kx, 0, ky - monH - 6)
+        mon.objects.background.Position = mon.position
+    end
 
     self:SetTheme(library.theme);
     self.hasInit = true
@@ -4912,6 +4904,12 @@ function library:CreateSettingsTab(menu)
     end})
     mainSection:AddSlider({text = 'Custom X', flag = 'watermark_x', suffix = '%', value = 6.1, min = 0, max = 100, increment = .1});
     mainSection:AddSlider({text = 'Custom Y', flag = 'watermark_y', suffix = '%', value = 1.2, min = 0, max = 100, increment = .1});
+
+    mainSection:AddSeparator({text = 'Monitor'})
+    mainSection:AddToggle({text = 'Enabled', flag = 'monitor_enabled', state = true, callback = function(bool)
+        library.monitorIndicator:SetEnabled(bool);
+    end})
+    library.monitorIndicator:SetEnabled(library.flags.monitor_enabled);
 
     local themeStrings = {};
     for _,v in next, library.themes do
