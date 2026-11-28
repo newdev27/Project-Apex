@@ -1,4 +1,4 @@
--- // Load
+-- Load
 
 local startupArgs = ({...})[1] or {}
 
@@ -1165,6 +1165,7 @@ function library:init()
                 Position = position;
                 ThemeColor = 'Background';
                 ZIndex = z;
+                Visible = false;
             })
 
             objs.innerBorder1 = utility:Draw('Square', {
@@ -4474,7 +4475,6 @@ function library:init()
             end
         end
 
-        window:SetOpen(true);
         return window;
     end
 
